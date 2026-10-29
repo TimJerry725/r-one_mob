@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { trackEvent, trackScreen, installErrorTracking, AnalyticsEventName } from './src/analytics';
 
 // Screens
 import { ProjectDetailScreen } from './src/screens/ProjectDetailScreen';
@@ -19,6 +20,17 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
+const navigationRef = createNavigationContainerRef();
+
+installErrorTracking(() => navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined);
+
+const TAB_PRESS_EVENTS: Record<string, AnalyticsEventName> = {
+  Map: 'map_bottom_nav_clicked',
+  Work: 'work_bottom_nav_clicked',
+  'r-vision': 'rvision_bottom_nav_clicked',
+  Search: 'search_bottom_nav_clicked',
+  Profile: 'profile_bottom_nav_clicked',
+};
 
 // Placeholder screens for other tabs
 const PlaceholderScreen = () => {
@@ -31,6 +43,12 @@ function BottomTabs() {
 
   return (
     <Tab.Navigator
+      screenListeners={({ route }) => ({
+        tabPress: () => {
+          const event = TAB_PRESS_EVENTS[route.name];
+          if (event) trackEvent(event);
+        },
+      })}
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
@@ -104,9 +122,23 @@ function BottomTabs() {
 
 function AppNavigator() {
   const { colors, isDark } = useTheme();
+  const currentRouteName = useRef<string | undefined>(undefined);
+
+  const handleNavigationStateChange = () => {
+    const previousRouteName = currentRouteName.current;
+    const routeName = navigationRef.getCurrentRoute()?.name;
+    if (routeName && routeName !== previousRouteName) {
+      trackScreen(routeName, previousRouteName);
+    }
+    currentRouteName.current = routeName;
+  };
 
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={handleNavigationStateChange}
+      onStateChange={handleNavigationStateChange}
+    >
       <StatusBar style={isDark ? "light" : "dark"} />
       <Stack.Navigator
         initialRouteName="Login"

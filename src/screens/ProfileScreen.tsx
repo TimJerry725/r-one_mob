@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Switch } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
+import { trackEvent } from '../analytics';
 import { FONTS } from '../styles/futurist';
 
 export const ProfileScreen = () => {
@@ -17,7 +18,10 @@ export const ProfileScreen = () => {
                     borderColor: colors.border
                 }
             ]}
-            onPress={() => setMode(value)}
+            onPress={() => {
+                if (mode !== value) trackEvent('theme_changed', { theme: value });
+                setMode(value);
+            }}
         >
             <Ionicons
                 name={icon}
@@ -85,7 +89,10 @@ export const ProfileScreen = () => {
                         <Ionicons name="chevron-forward" size={20} color={colors.textSecondary} />
                     </TouchableOpacity>
 
-                    <TouchableOpacity style={[styles.logoutButton, { borderColor: colors.danger }]}>
+                    <TouchableOpacity
+                        style={[styles.logoutButton, { borderColor: colors.danger }]}
+                        onPress={() => trackEvent('logout_button_clicked')}
+                    >
                         <Text style={[styles.logoutText, { color: colors.danger }]}>Log Out</Text>
                     </TouchableOpacity>
 

@@ -165,6 +165,7 @@ const MOCK_STATIONS = [
 ];
 
 import { useTheme } from '../context/ThemeContext';
+import { trackEvent } from '../analytics';
 
 // ... (keep constants)
 
@@ -237,7 +238,7 @@ const TaskCard = ({ item, onPress, style }: { item: any, onPress: (id: string) =
                 <View style={styles.cardActions}>
                     <TouchableOpacity
                         style={[styles.actionButton, { backgroundColor: colors.success + '15' }]}
-                        onPress={() => { }}
+                        onPress={() => trackEvent('task_accepted', { task_id: item.id, station_name: item.stationName })}
                     >
                         <Ionicons name="checkmark" size={22} color={colors.success} />
                     </TouchableOpacity>
@@ -282,11 +283,14 @@ export const ProjectDetailScreen = () => {
     const [selectedStation, setSelectedStation] = useState<string | null>(null);
 
     const handleStationPress = (stationName: string) => {
+        trackEvent('station_group_clicked', { station_name: stationName });
         setSelectedStation(stationName);
         setIsGroupingEnabled(false);
     };
 
     const handleTaskPress = (id: string) => {
+        const task = TASKS.find(t => t.id === id);
+        trackEvent('task_card_clicked', { task_id: id, status: task?.status, station_name: task?.stationName });
         navigation.navigate('TaskDetails', { taskId: id });
     };
 
@@ -341,7 +345,10 @@ export const ProjectDetailScreen = () => {
                                 styles.tab,
                                 activeTab === tab && { backgroundColor: isDark ? colors.white : colors.primary }
                             ]}
-                            onPress={() => setActiveTab(tab)}
+                            onPress={() => {
+                                if (tab !== activeTab) trackEvent('view_mode_switched', { view_mode: tab });
+                                setActiveTab(tab);
+                            }}
                         >
                             <View style={styles.tabContent}>
                                 {tab === 'List' && (
@@ -376,7 +383,10 @@ export const ProjectDetailScreen = () => {
                     <View style={[styles.filterRow, { gap: 12 }]}>
                         <TouchableOpacity
                             style={[styles.filterDropdown, { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 }]}
-                            onPress={() => setShowFilterDropdown(!showFilterDropdown)}
+                            onPress={() => {
+                                if (!showFilterDropdown) trackEvent('filter_btn_clicked');
+                                setShowFilterDropdown(!showFilterDropdown);
+                            }}
                         >
                             <View style={styles.filterDropdownContent}>
                                 <Ionicons name="filter" size={18} color={colors.primary} style={{ marginRight: 8 }} />
@@ -391,7 +401,10 @@ export const ProjectDetailScreen = () => {
                                 { backgroundColor: colors.surface, borderColor: colors.border, flex: 1 },
                                 isGroupingEnabled && { borderColor: colors.primary }
                             ]}
-                            onPress={() => setIsGroupingEnabled(!isGroupingEnabled)}
+                            onPress={() => {
+                                trackEvent('group_by_station_toggled', { enabled: !isGroupingEnabled });
+                                setIsGroupingEnabled(!isGroupingEnabled);
+                            }}
                         >
                             <Text style={[styles.groupSwitchText, { color: isGroupingEnabled ? colors.primary : colors.textSecondary }]}>Station View</Text>
                             <View style={[
@@ -416,6 +429,7 @@ export const ProjectDetailScreen = () => {
                                         activeFilter === filter && { backgroundColor: isDark ? colors.surfaceHighlight : colors.background }
                                     ]}
                                     onPress={() => {
+                                        trackEvent('filter_applied', { filter_value: filter });
                                         setActiveFilter(filter);
                                         setShowFilterDropdown(false);
                                     }}
@@ -439,7 +453,10 @@ export const ProjectDetailScreen = () => {
                             <View style={{ paddingHorizontal: 24, marginTop: 12 }}>
                                 <TouchableOpacity
                                     style={[styles.activeStationChip, { backgroundColor: colors.primary + '20', borderColor: colors.primary }]}
-                                    onPress={() => setSelectedStation(null)}
+                                    onPress={() => {
+                                        trackEvent('station_filter_cleared', { station_name: selectedStation });
+                                        setSelectedStation(null);
+                                    }}
                                 >
                                     <Ionicons name="location" size={14} color={colors.primary} />
                                     <Text style={[styles.activeStationText, { color: colors.primary }]}>{selectedStation}</Text>
@@ -458,7 +475,10 @@ export const ProjectDetailScreen = () => {
                                         { backgroundColor: colors.surface },
                                         activeStatus === status && { backgroundColor: isDark ? colors.white : colors.primary }
                                     ]}
-                                    onPress={() => setActiveStatus(status)}
+                                    onPress={() => {
+                                        if (status !== activeStatus) trackEvent('status_tab_clicked', { status });
+                                        setActiveStatus(status);
+                                    }}
                                 >
                                     <Text style={[
                                         styles.statusTabText,

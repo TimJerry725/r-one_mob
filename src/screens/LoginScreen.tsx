@@ -9,6 +9,7 @@ import { Logo } from '../components/Logo';
 import { useNavigation } from '@react-navigation/native';
 
 import { useTheme } from '../context/ThemeContext';
+import { trackEvent } from '../analytics';
 
 export const LoginScreen = () => {
     const navigation = useNavigation<any>();
@@ -17,7 +18,10 @@ export const LoginScreen = () => {
     const [password, setPassword] = useState('');
 
     const handleLogin = () => {
-        // In a real app, validate and authenticate here
+        trackEvent('login_btn_clicked');
+        // In a real app, validate and authenticate here.
+        // On failure: trackEvent('login_failure', { error_reason }).
+        trackEvent('login', { method: 'email' });
         navigation.navigate('MainTabs');
     };
 

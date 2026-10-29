@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 const PRIORITIES = ['Low', 'Medium', 'High'];
 
 import { useTheme } from '../context/ThemeContext';
+import { trackEvent } from '../analytics';
 
 export const CreateTaskScreen = () => {
     const navigation = useNavigation();
@@ -18,11 +19,11 @@ export const CreateTaskScreen = () => {
         <View style={[styles.container, { backgroundColor: colors.background }]}>
             <SafeAreaView style={styles.safeArea}>
                 <View style={styles.header}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.iconButton, { backgroundColor: colors.surface }]}>
+                    <TouchableOpacity onPress={() => { trackEvent('create_task_cancelled'); navigation.goBack(); }} style={[styles.iconButton, { backgroundColor: colors.surface }]}>
                         <Ionicons name="close" size={24} color={colors.text} />
                     </TouchableOpacity>
                     <Text style={[styles.headerTitle, { color: colors.text }]}>New task</Text>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.iconButton, { backgroundColor: colors.primary }]}>
+                    <TouchableOpacity onPress={() => { trackEvent('create_task_saved', { priority }); navigation.goBack(); }} style={[styles.iconButton, { backgroundColor: colors.primary }]}>
                         <Ionicons name="checkmark" size={24} color={colors.white} />
                     </TouchableOpacity>
                 </View>
@@ -65,7 +66,10 @@ export const CreateTaskScreen = () => {
                                     styles.priorityTab,
                                     priority === p && { borderColor: colors.success, borderWidth: 1 }
                                 ]}
-                                onPress={() => setPriority(p)}
+                                onPress={() => {
+                                    trackEvent('task_priority_selected', { priority: p });
+                                    setPriority(p);
+                                }}
                             >
                                 <Text style={[
                                     styles.priorityText,

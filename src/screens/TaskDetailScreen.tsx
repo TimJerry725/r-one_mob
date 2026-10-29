@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView, TextInput, LayoutAnimation, Platform, UIManager, KeyboardAvoidingView, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useTheme } from '../context/ThemeContext';
 import { NeonButton } from '../components/NeonButton';
 import { GlassCard } from '../components/GlassCard';
+import { trackEvent } from '../analytics';
 
 if (Platform.OS === 'android') {
     if (UIManager.setLayoutAnimationEnabledExperimental) {
@@ -97,7 +98,7 @@ const MinimalTab = ({ active, label, onPress }: any) => {
 };
 
 // Dynamic Input Renderer
-const DynamicInput = ({ item, onChange }: { item: ChecklistItemData, onChange: (val: any) => void }) => {
+const DynamicInput = ({ item, onChange, onCapture }: { item: ChecklistItemData, onChange: (val: any) => void, onCapture?: () => void }) => {
     const { colors, isDark } = useTheme();
     const [expanded, setExpanded] = useState(false); // For Dropdown
 
@@ -238,7 +239,7 @@ const DynamicInput = ({ item, onChange }: { item: ChecklistItemData, onChange: (
             );
         case 'media':
             return (
-                <TouchableOpacity style={[styles.uploadBox, { borderColor: colors.primary, backgroundColor: colors.primary + '10' }]}>
+                <TouchableOpacity style={[styles.uploadBox, { borderColor: colors.primary, backgroundColor: colors.primary + '10' }]} onPress={onCapture}>
                     <Ionicons name="camera" size={24} color={colors.primary} />
                     <Text style={[styles.uploadText, { color: colors.primary }]}>Capture Photo / Video</Text>
                 </TouchableOpacity>
@@ -304,11 +305,13 @@ const ActivityItem = ({ item, isLast, showTimeline }: { item: any, isLast: boole
 const SurveyStep = ({
     item,
     onToggle,
-    onUpdate
+    onUpdate,
+    onCapture
 }: {
     item: ChecklistItemData,
     onToggle: () => void,
-    onUpdate: (val: any) => void
+    onUpdate: (val: any) => void,
+    onCapture?: () => void
 }) => {
     const { colors } = useTheme();
 
@@ -327,7 +330,7 @@ const SurveyStep = ({
             </TouchableOpacity>
             {item.type !== 'none' && (
                 <View style={styles.stepBody}>
-                    <DynamicInput item={item} onChange={onUpdate} />
+                    <DynamicInput item={item} onChange={onUpdate} onCapture={onCapture} />
                 </View>
             )}
         </View>
@@ -336,53 +339,117 @@ const SurveyStep = ({
 
 export const TaskDetailScreen = () => {
     const navigation = useNavigation();
+    const route = useRoute<any>();
+    const taskId: string = route.params?.taskId ?? 'unknown';
     const { colors, isDark } = useTheme();
     const [activeTab, setActiveTab] = useState('Worklist');
     const [items, setItems] = useState<ChecklistItemData[]>(MOCK_CHECKLIST);
     const [showHeaderDropdown, setShowHeaderDropdown] = useState(false);
     const [activityFilter, setActivityFilter] = useState('All');
+    const openedAt = useRef(Date.now());
+
+    useEffect(() => {
+        trackEvent('taskDetailScreen', { task_id: taskId });
+    }, [taskId]);
+
+    const itemParams = (item: ChecklistItemData) => ({ task_id: taskId, item_id: item.id, item_type: item.type });
+
+    // Analytics for a checklist answer; called with the previous item state so we only log real changes.
+    const trackChecklistUpdate = (item: ChecklistItemData, value: any, isComplete: boolean) => {
+        switch (item.type) {
+            case 'dropdown':
+                trackEvent('checklist_value_entered', itemParams(item));
+                break;
+            case 'radio':
+                if (item.label.startsWith('Charger Condition')) {
+                    trackEvent('charger_condition_selected', { task_id: taskId, condition: value });
+                } else {
+                    trackEvent('checklist_value_entered', itemParams(item));
+                }
+                break;
+            case 'multiple_choice': {
+                const added = (value as string[]).find(v => !(item.value || []).includes(v));
+                if (added) trackEvent('safety_check_selected', { task_id: taskId, option: added });
+                break;
+            }
+            case 'media':
+                if (value.length > (item.value || []).length) {
+                    trackEvent('photo_uploaded', { task_id: taskId, item_id: item.id, photo_count: value.length });
+                }
+                break;
+        }
+        if (isComplete && !item.completed) {
+            if (item.type === '3_phase') trackEvent('three_phase_voltage_entered', { task_id: taskId, item_id: item.id, phase: 'RYB' });
+            trackEvent('checklist_item_completed', itemParams(item));
+        } else if (!isComplete && item.completed) {
+            trackEvent('checklist_item_uncompleted', itemParams(item));
+        }
+    };
+
+    const handleFooterPress = () => {
+        const progress = {
+            task_id: taskId,
+            items_completed: items.filter(i => i.completed).length,
+            items_total: items.length,
+        };
+        if (activeTab === 'Worklist') {
+            trackEvent('complete_task_clicked', progress);
+        } else {
+            trackEvent('submit_for_review_clicked', progress);
+            trackEvent('task_submit_success', { task_id: taskId, time_on_task_sec: Math.round((Date.now() - openedAt.current) / 1000) });
+        }
+        navigation.goBack();
+    };
 
     const handleToggle = (id: string) => {
+        const item = items.find(i => i.id === id);
+        if (item) trackEvent(item.completed ? 'checklist_item_uncompleted' : 'checklist_item_completed', itemParams(item));
         setItems(prev => prev.map(item =>
             item.id === id ? { ...item, completed: !item.completed } : item
         ));
     };
 
     const handleUpdate = (id: string, value: any) => {
+        const current = items.find(i => i.id === id);
+        if (current) trackChecklistUpdate(current, value, getIsComplete(current, value));
+
         setItems(prev => prev.map(item => {
             if (item.id !== id) return item;
-
-            let isComplete = false;
-
-            // Auto-completion logic based on type
-            switch (item.type) {
-                case 'text':
-                case 'number':
-                case 'date':
-                case 'dropdown':
-                case 'radio':
-                    // Check if string is not empty
-                    isComplete = !!value && value.toString().trim().length > 0;
-                    break;
-                case 'multiple_choice':
-                case 'media':
-                    // Check if array has items
-                    isComplete = Array.isArray(value) && value.length > 0;
-                    break;
-                case '3_phase':
-                    // Check all phases are filled
-                    isComplete = !!value.r && !!value.y && !!value.b;
-                    break;
-                case 'none':
-                    // Keep existing state for manual toggles
-                    isComplete = item.completed;
-                    break;
-                default:
-                    isComplete = !!value;
-            }
-
-            return { ...item, value, completed: isComplete };
+            return { ...item, value, completed: getIsComplete(item, value) };
         }));
+    };
+
+    const getIsComplete = (item: ChecklistItemData, value: any) => {
+        let isComplete = false;
+
+        // Auto-completion logic based on type
+        switch (item.type) {
+            case 'text':
+            case 'number':
+            case 'date':
+            case 'dropdown':
+            case 'radio':
+                // Check if string is not empty
+                isComplete = !!value && value.toString().trim().length > 0;
+                break;
+            case 'multiple_choice':
+            case 'media':
+                // Check if array has items
+                isComplete = Array.isArray(value) && value.length > 0;
+                break;
+            case '3_phase':
+                // Check all phases are filled
+                isComplete = !!value.r && !!value.y && !!value.b;
+                break;
+            case 'none':
+                // Keep existing state for manual toggles
+                isComplete = item.completed;
+                break;
+            default:
+                isComplete = !!value;
+        }
+
+        return isComplete;
     };
 
     return (
@@ -400,24 +467,42 @@ export const TaskDetailScreen = () => {
                         </View>
                         <TouchableOpacity
                             style={[styles.headerActionBtn, { borderColor: colors.border }]}
-                            onPress={() => setShowHeaderDropdown(!showHeaderDropdown)}
+                            onPress={() => {
+                                if (!showHeaderDropdown) trackEvent('task_action_dropdown_clicked', { task_id: taskId });
+                                setShowHeaderDropdown(!showHeaderDropdown);
+                            }}
                         >
                             <Text style={[styles.headerActionText, { color: colors.textSecondary }]}>Action</Text>
                             <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
                         </TouchableOpacity>
                     </View>
                     <View style={{ paddingLeft: 12 }}>
-                        <TouchableOpacity style={styles.iconBtn}>
+                        <TouchableOpacity style={styles.iconBtn} onPress={() => trackEvent('task_share_clicked', { task_id: taskId })}>
                             <Ionicons name="share-outline" size={22} color={colors.text} />
                         </TouchableOpacity>
                     </View>
 
                     {showHeaderDropdown && (
                         <View style={[styles.headerDropdownMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                            <TouchableOpacity style={styles.headerDropdownItem} onPress={() => setShowHeaderDropdown(false)}>
+                            <TouchableOpacity
+                                style={styles.headerDropdownItem}
+                                onPress={() => {
+                                    trackEvent('submit_for_review_clicked', {
+                                        task_id: taskId,
+                                        items_completed: items.filter(i => i.completed).length,
+                                        items_total: items.length,
+                                    });
+                                    setShowHeaderDropdown(false);
+                                }}
+                            >
                                 <Text style={{ color: colors.text, fontSize: 14 }}>Submit for review</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={[styles.headerDropdownItem, { borderTopWidth: 1, borderTopColor: colors.border }]} onPress={() => setShowHeaderDropdown(false)}>
+                            <TouchableOpacity style={[styles.headerDropdownItem, { borderTopWidth: 1, borderTopColor: colors.border }]}
+                                onPress={() => {
+                                    trackEvent('task_forward_clicked', { task_id: taskId });
+                                    setShowHeaderDropdown(false);
+                                }}
+                            >
                                 <Text style={{ color: colors.text, fontSize: 14 }}>Forward</Text>
                             </TouchableOpacity>
                         </View>
@@ -491,8 +576,8 @@ export const TaskDetailScreen = () => {
                     </View>
 
                     <View style={[styles.tabSegment, { backgroundColor: colors.surface }]}>
-                        <MinimalTab active={activeTab === 'Worklist'} label="Worklist" onPress={() => setActiveTab('Worklist')} />
-                        <MinimalTab active={activeTab === 'Activities'} label="Activities" onPress={() => setActiveTab('Activities')} />
+                        <MinimalTab active={activeTab === 'Worklist'} label="Worklist" onPress={() => { trackEvent('worklist_tab_clicked', { task_id: taskId }); setActiveTab('Worklist'); }} />
+                        <MinimalTab active={activeTab === 'Activities'} label="Activities" onPress={() => { trackEvent('activities_tab_clicked', { task_id: taskId }); setActiveTab('Activities'); }} />
                     </View>
 
                     {activeTab === 'Worklist' && (
@@ -504,6 +589,7 @@ export const TaskDetailScreen = () => {
                                     item={item}
                                     onToggle={() => handleToggle(item.id)}
                                     onUpdate={(val) => handleUpdate(item.id, val)}
+                                    onCapture={() => trackEvent('photo_capture_clicked', { task_id: taskId, item_id: item.id })}
                                 />
                             ))}
                         </View>
@@ -516,7 +602,10 @@ export const TaskDetailScreen = () => {
                                 {['All', 'Comments', 'Timeline'].map((f) => (
                                     <TouchableOpacity
                                         key={f}
-                                        onPress={() => setActivityFilter(f)}
+                                        onPress={() => {
+                                            trackEvent('activity_filter_clicked', { filter_value: f });
+                                            setActivityFilter(f);
+                                        }}
                                         style={[
                                             styles.activityFilterBtn,
                                             { backgroundColor: f === activityFilter ? colors.primary : colors.surfaceHighlight }
@@ -575,7 +664,7 @@ export const TaskDetailScreen = () => {
                 >
                     <NeonButton
                         title={activeTab === 'Worklist' ? "Complete Task" : "Submit for review"}
-                        onPress={() => navigation.goBack()}
+                        onPress={handleFooterPress}
                         style={{ width: '100%' }}
                         animate={false}
                     />

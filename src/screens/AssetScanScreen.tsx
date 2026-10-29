@@ -6,6 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { BlurView } from 'expo-blur';
 import { useTheme } from '../context/ThemeContext';
+import { trackEvent } from '../analytics';
 
 export const AssetScanScreen = () => {
     const navigation = useNavigation<any>();
@@ -15,6 +16,17 @@ export const AssetScanScreen = () => {
     const [scanned, setScanned] = useState(false);
     const [isTorchOn, setIsTorchOn] = useState(false);
     const [hasError, setHasError] = useState(false);
+
+    const handleRequestPermission = async () => {
+        const result = await requestPermission();
+        trackEvent(result.granted ? 'camera_permission_granted' : 'camera_permission_denied');
+    };
+
+    const handleCpidSearch = () => {
+        const value = cpid.trim();
+        if (!value) return;
+        trackEvent('enter_cp_id', { cpid: value });
+    };
 
     if (!permission) {
         // Camera permissions are still loading.
@@ -26,7 +38,7 @@ export const AssetScanScreen = () => {
         return (
             <View style={[styles.container, { backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' }]}>
                 <Text style={{ color: '#FFF', marginBottom: 20 }}>We need your permission to show the camera</Text>
-                <TouchableOpacity onPress={requestPermission} style={{ padding: 10, backgroundColor: colors.primary, borderRadius: 5 }}>
+                <TouchableOpacity onPress={handleRequestPermission} style={{ padding: 10, backgroundColor: colors.primary, borderRadius: 5 }}>
                     <Text style={{ color: '#FFF' }}>Grant Permission</Text>
                 </TouchableOpacity>
             </View>
@@ -35,6 +47,11 @@ export const AssetScanScreen = () => {
 
     const handleBarCodeScanned = ({ type, data }: { type: string, data: string }) => {
         setScanned(true);
+        if (data?.trim()) {
+            trackEvent('qr_scan_success', { cpid: data.trim() });
+        } else {
+            trackEvent('qr_scan_failure', { error_reason: `empty_payload_${type}` });
+        }
         setCpid(data);
         // Reset scanned state after a delay or upon user action
         setTimeout(() => setScanned(false), 2000);
@@ -63,8 +80,10 @@ export const AssetScanScreen = () => {
                                     placeholderTextColor="#999"
                                     value={cpid}
                                     onChangeText={setCpid}
+                                    onSubmitEditing={handleCpidSearch}
+                                    returnKeyType="search"
                                 />
-                                <TouchableOpacity style={[styles.searchBtn, { backgroundColor: colors.primary }]}>
+                                <TouchableOpacity style={[styles.searchBtn, { backgroundColor: colors.primary }]} onPress={handleCpidSearch}>
                                     <Ionicons name="search" size={20} color="#FFF" />
                                 </TouchableOpacity>
                             </View>
@@ -85,7 +104,10 @@ export const AssetScanScreen = () => {
                     <BlurView intensity={80} tint="dark" style={[styles.bottomControlsCard, { backgroundColor: 'rgba(0,0,0,0.3)' }]}>
                         <TouchableOpacity
                             style={styles.controlBtnItem}
-                            onPress={() => setIsTorchOn(!isTorchOn)}
+                            onPress={() => {
+                                trackEvent('flash_toggled', { enabled: !isTorchOn });
+                                setIsTorchOn(!isTorchOn);
+                            }}
                         >
                             <View style={styles.controlCircle}>
                                 <Ionicons name={isTorchOn ? "flash" : "flash-off"} size={24} color={colors.primary} />
@@ -93,7 +115,7 @@ export const AssetScanScreen = () => {
                             <Text style={styles.controlText}>Flash {isTorchOn ? "On" : "Off"}</Text>
                         </TouchableOpacity>
 
-                        <TouchableOpacity style={styles.controlBtnItem}>
+                        <TouchableOpacity style={styles.controlBtnItem} onPress={() => trackEvent('scan_help_clicked')}>
                             <View style={styles.controlCircle}>
                                 <Ionicons name="information" size={24} color={colors.primary} />
                             </View>
@@ -104,10 +126,10 @@ export const AssetScanScreen = () => {
 
                 {/* Bottom Navigation Bar */}
                 <View style={[styles.bottomNav, { backgroundColor: '#000', borderTopColor: 'rgba(255,255,255,0.1)' }]}>
-                    <TouchableOpacity style={styles.navItem} onPress={() => navigation.navigate('MainTabs', { screen: 'Map' })}>
+                    <TouchableOpacity style={styles.navItem} onPress={() => { trackEvent('map_bottom_nav_clicked'); navigation.navigate('MainTabs', { screen: 'Map' }); }}>
                         <Ionicons name="map-outline" size={24} color="#666" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.navItem} onPress={() => navigation.navigate('MainTabs', { screen: 'Work' })}>
+                    <TouchableOpacity style={styles.navItem} onPress={() => { trackEvent('work_bottom_nav_clicked'); navigation.navigate('MainTabs', { screen: 'Work' }); }}>
                         <Ionicons name="briefcase-outline" size={24} color="#666" />
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.navItem} onPress={() => { }}>
@@ -118,7 +140,7 @@ export const AssetScanScreen = () => {
                     <TouchableOpacity style={styles.navItem}>
                         <Ionicons name="search-outline" size={24} color="#666" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.navItem} onPress={() => navigation.navigate('MainTabs', { screen: 'Profile' })}>
+                    <TouchableOpacity style={styles.navItem} onPress={() => { trackEvent('profile_bottom_nav_clicked'); navigation.navigate('MainTabs', { screen: 'Profile' }); }}>
                         <Ionicons name="person-outline" size={24} color="#666" />
                     </TouchableOpacity>
                 </View>

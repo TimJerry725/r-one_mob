@@ -7,6 +7,7 @@ import { GlassCard } from '../components/GlassCard';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import { trackEvent } from '../analytics';
 
 const API_KEY = 'AIzaSyAOcbvs0MtHhAiHevyu63o1kkp7OXHfVRY';
 
@@ -402,10 +403,12 @@ export const MapScreen = () => {
         (async () => {
             let { status } = await Location.requestForegroundPermissionsAsync();
             if (status !== 'granted') {
+                trackEvent('location_permission_denied');
                 setErrorMsg('Permission to access location was denied');
                 setLoading(false);
                 return;
             }
+            trackEvent('location_permission_granted');
 
             try {
                 let location = await Location.getCurrentPositionAsync({});
@@ -451,6 +454,9 @@ export const MapScreen = () => {
                 } : undefined}
                 showsUserLocation={false}
                 showsMyLocationButton={false}
+                onRegionChangeComplete={(_, details) => {
+                    if (details?.isGesture) trackEvent('map_interaction', { interaction_type: 'pan_zoom' });
+                }}
             >
                 {/* Station Markers */}
                 {NEARBY_STATIONS.map((station) => (
@@ -460,7 +466,14 @@ export const MapScreen = () => {
                             latitude: station.latitude,
                             longitude: station.longitude,
                         }}
-                        onPress={() => setSelectedStation(station)}
+                        onPress={() => {
+                            setSelectedStation(station);
+                            trackEvent('station_pin_clicked', {
+                                station_id: station.id,
+                                station_name: station.name,
+                                work_type: station.workType,
+                            });
+                        }}
                     >
                         <View style={styles.stationMarkerContainer}>
                             <Ionicons
@@ -488,13 +501,19 @@ export const MapScreen = () => {
                     <View style={[styles.statusToggle, { borderColor: colors.success }]}>
                         <TouchableOpacity
                             style={[styles.statusBtn, workStatus === 'Away' && { backgroundColor: '#FFF' }]}
-                            onPress={() => setWorkStatus('Away')}
+                            onPress={() => {
+                                if (workStatus !== 'Away') trackEvent('work_status_toggled', { from_status: workStatus, to_status: 'Away' });
+                                setWorkStatus('Away');
+                            }}
                         >
                             <Text style={[styles.statusText, { color: workStatus === 'Away' ? colors.text : colors.success }]}>Away</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                             style={[styles.statusBtn, workStatus === 'Working' && { backgroundColor: colors.success }]}
-                            onPress={() => setWorkStatus('Working')}
+                            onPress={() => {
+                                if (workStatus !== 'Working') trackEvent('work_status_toggled', { from_status: workStatus, to_status: 'Working' });
+                                setWorkStatus('Working');
+                            }}
                         >
                             <Text style={[styles.statusText, { color: workStatus === 'Working' ? '#FFF' : colors.success }]}>Working</Text>
                         </TouchableOpacity>
@@ -506,6 +525,7 @@ export const MapScreen = () => {
             <TouchableOpacity
                 style={[styles.locationBtn, { backgroundColor: colors.primary }]}
                 onPress={() => {
+                    trackEvent('recenter_btn_clicked');
                     // Center map on user location
                 }}
             >
@@ -528,6 +548,11 @@ export const MapScreen = () => {
                             }]}
                             onPress={() => {
                                 setSelectedStation(station);
+                                trackEvent('station_card_clicked', {
+                                    station_id: station.id,
+                                    station_name: station.name,
+                                    work_type: station.workType,
+                                });
                                 // Navigate to Work page filtered by this station
                                 navigation.navigate('MainTabs', {
                                     screen: 'Work',
@@ -589,7 +614,7 @@ const styles = StyleSheet.create({
     },
     map: {
         flex: 1,
-        ...StyleSheet.absoluteFillObject,
+        ...StyleSheet.absoluteFill,
     },
     topHeader: {
         position: 'absolute',
