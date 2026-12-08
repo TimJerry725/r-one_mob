@@ -1,34 +1,77 @@
 {
   "expo": {
     "name": "r-one-mobV2",
-    "slug": "r-one-mobV2",
+    "slug": "r-one-mob",
+    "owner": "timjerry725",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
+    "newArchEnabled": false,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.timjerry725.rone",
+      "buildNumber": "6",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.timjerry725.rone",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#C12A45"
       },
-      "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyBwqLIWDCYD1eeQIbS9olF8ad87eU9cGoI"
+        }
+      },
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-asset",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow r-one to use your location to confirm you are at the work site."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow r-one to access your camera to scan asset QR codes."
+        }
+      ],
+      [
+        "react-native-maps",
+        {
+          "iosGoogleMapsApiKey": "AIzaSyBwqLIWDCYD1eeQIbS9olF8ad87eU9cGoI",
+          "androidGoogleMapsApiKey": "AIzaSyBwqLIWDCYD1eeQIbS9olF8ad87eU9cGoI"
+        }
+      ],
+      "expo-splash-screen",
+      "expo-status-bar"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "3fb4f46b-594f-48f7-9ff3-188ccfac367b"
+      }
+    }
   }
 }
